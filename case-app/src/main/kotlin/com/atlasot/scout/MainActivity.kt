@@ -236,7 +236,7 @@ class MainActivity : Activity() {
         val question = field("Assessment question", "Decision-oriented question", PROFESSIONAL_CASE_QUESTION_ID, fixture.question)
         val requestedDecision = field("Requested outcome", "Decision or outcome sought", PROFESSIONAL_CASE_DECISION_ID, fixture.requestedDecision)
         content.addView(section("Exact authority requested", "The active boundary is one /32 target; Atlas cannot broaden it."))
-        val scope = field("Scope", "Comma-separated CIDRs", PROFESSIONAL_CASE_SCOPE_ID, fixture.scopeCidrs.joinToString())
+        val scope = field("Scope", "One IPv4 address with /32 for active assessment", PROFESSIONAL_CASE_SCOPE_ID, fixture.scopeCidrs.joinToString())
         val exclusions = field("Exclusions", "Comma-separated IPv4 addresses", PROFESSIONAL_CASE_EXCLUSIONS_ID, fixture.excludedAddresses.joinToString())
         val physicalArea = field("Physical area", "Collection area", PROFESSIONAL_CASE_PHYSICAL_AREA_ID, fixture.physicalAreas.joinToString())
         content.addView(txt("Approved methods", 12f, MUTED, Typeface.BOLD).apply { setPadding(dp(2), dp(6), 0, dp(5)) })

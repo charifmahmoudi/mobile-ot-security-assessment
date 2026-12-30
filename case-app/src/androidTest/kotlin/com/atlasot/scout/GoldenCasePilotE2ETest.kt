@@ -44,6 +44,12 @@ class GoldenCasePilotE2ETest {
             }
             capture("10a-golden-case-preparation")
             scenario.onActivity { activity ->
+                val scope = activity.findViewById<EditText>(MainActivity.PROFESSIONAL_CASE_SCOPE_ID)
+                scope.setText("192.0.2.0/24")
+                activity.findViewById<View>(MainActivity.CREATE_PROFESSIONAL_CASE_ID).performClick()
+                val error = activity.findViewById<TextView>(MainActivity.PROFESSIONAL_CASE_ERROR_ID)
+                assertTrue(error.text.contains("exactly one IPv4 address"))
+                scope.setText(GoldenCustomerAssessment.TARGET_SCOPE)
                 activity.findViewById<View>(MainActivity.CREATE_PROFESSIONAL_CASE_ID).performClick()
             }
             scenario.onActivity { activity ->

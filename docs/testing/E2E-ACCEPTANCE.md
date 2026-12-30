@@ -39,7 +39,7 @@ The Android Capture Broker journey and native-daemon veth gate are complementary
 | Golden professional case | Empty app → deterministic case preparation with editable professional fields → named operational/security approvals → `AUTHORIZED` |
 | Process restart | Host force-stops the Case App; a second instrumentation invocation restores the same authorization, revision, actors and audit chain from SQLCipher |
 | Review/finalization/revision | The restored case advances through `COLLECTING → EVIDENCE_REVIEW → RECONCILING → ASSESSING → REVIEW_PENDING → READY_TO_FINALIZE → FINALIZED`, then creates a successor revision and re-enters `AWAITING_AUTHORIZATION` |
-| Authorization negatives | Missing approval, expired window and stale scope fingerprint remain blocked by the application/domain boundary |
+| Authorization negatives | Reject broad, multiple or excluded active addresses before saving. Offline-only preparation does not require an active address. Reject missing approvals, expired windows, stale scope and approval reuse across cases or revisions. |
 | Site onboarding | Site → technology context → review → workspace |
 | Guided shell | Overview → Collect → Assets → Findings → Report readiness |
 | Passive import | Supported captures produce bounded reviewable observations |

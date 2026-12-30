@@ -64,6 +64,7 @@ data class ProfessionalCaseInput(
 )
 
 data class ProposedCaseAuthorization(
+    val caseId: CaseId,
     val id: String,
     val artifactHash: Sha256,
     val validFrom: Instant,
@@ -75,6 +76,17 @@ data class ProposedCaseAuthorization(
 
 /** Application boundary for the professional aggregate; UI code never invents authorization state. */
 class ProfessionalCaseApplication(private val repository: SqlCipherCaseRepository) {
+    private fun validatePilotScope(scope: CaseScope) {
+        if (EvidenceMethod.H1_EXACT_ACTIVE_IDENTITY !in scope.evidenceMethods) return
+        val target = scope.cidrs.singleOrNull()
+        require(target != null && target.prefix == 32) {
+            "Active assessment requires exactly one IPv4 address with a /32 prefix."
+        }
+        require(target.network !in scope.excludedAddresses) {
+            "The active assessment address is excluded."
+        }
+    }
+
     fun createPrepared(input: ProfessionalCaseInput, at: Instant): AssessmentCase {
         val scope = CaseScope(
             cidrs = input.scopeCidrs.mapTo(linkedSetOf(), IPv4Cidr::parse),
@@ -88,6 +100,7 @@ class ProfessionalCaseApplication(private val repository: SqlCipherCaseRepositor
             capturePoints = input.capturePoints,
             physicalAreas = input.physicalAreas,
         )
+        validatePilotScope(scope)
         val draft = AssessmentCase.createDraft(
             id = CaseId(input.caseId),
             caseNumber = input.caseNumber,
@@ -134,6 +147,7 @@ class ProfessionalCaseApplication(private val repository: SqlCipherCaseRepositor
             if (securityApproved) add(Approval(participants.securityApprover, at))
         }
         return ProposedCaseAuthorization(
+            caseId = case.id,
             id = "AUTH-${case.caseNumber}-R${case.revision}",
             artifactHash = Sha256.digest(artifactText),
             validFrom = validFrom,
@@ -146,6 +160,8 @@ class ProfessionalCaseApplication(private val repository: SqlCipherCaseRepositor
 
     fun authorize(caseId: CaseId, proposal: ProposedCaseAuthorization, at: Instant): AssessmentCase {
         val current = requireNotNull(repository.load(caseId)) { "professional case not found" }
+        require(proposal.caseId == current.id) { "approval belongs to a different case or revision" }
+        validatePilotScope(current.scope)
         val authorization = CaseAuthorization(
             AuthorizationId(proposal.id),
             proposal.artifactHash,
@@ -166,6 +182,7 @@ class ProfessionalCaseApplication(private val repository: SqlCipherCaseRepositor
 
     fun startCollection(caseId: CaseId, at: Instant): AssessmentCase {
         val current = requireNotNull(repository.load(caseId)) { "professional case not found" }
+        validatePilotScope(current.scope)
         val assessor = requireNotNull(repository.loadParticipants(caseId)).assessor
         val collecting = current.startCollection(assessor, at)
         repository.save(collecting, expectedVersion = current.version)
@@ -278,6 +295,7 @@ class ProfessionalCaseApplication(private val repository: SqlCipherCaseRepositor
 
     fun assertOperationAllowed(caseId: CaseId, target: String, at: Instant): AssessmentCase {
         val current = requireNotNull(repository.load(caseId)) { "professional case not found" }
+        validatePilotScope(current.scope)
         current.assertOperationAllowed(Operation.MODBUS_DEVICE_ID_BASIC, IPv4Cidr.parseAddress(target), at)
         return current
     }

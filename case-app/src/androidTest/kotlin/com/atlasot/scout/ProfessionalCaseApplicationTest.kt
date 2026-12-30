@@ -8,10 +8,12 @@ import com.atlasot.domain.CaseIntegrityException
 import com.atlasot.domain.CaseReviewDecision
 import com.atlasot.domain.CaseReviewOutcome
 import com.atlasot.domain.CaseState
+import com.atlasot.domain.EvidenceMethod
 import com.atlasot.domain.Sha256
 import com.atlasot.domain.SnapshotId
 import com.atlasot.domain.SnapshotMaterial
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,7 +65,50 @@ class ProfessionalCaseApplicationTest {
         assertEquals(CaseState.AUTHORIZED, app.load(case.id)?.state)
     }
 
-    @Test fun staleScopeFingerprintCannotAuthorizeAnotherCase() {
+    @Test fun unsafeActiveScopesAreRejectedBeforeSaving() {
+        val app = application()
+        val now = Instant.now()
+        val input = GoldenCustomerAssessment.input(now, uniqueId("SCOPE"))
+        for (invalid in listOf(
+            input.copy(scopeCidrs = setOf("192.0.2.0/24")),
+            input.copy(scopeCidrs = setOf("192.0.2.1/32", "192.0.2.2/32")),
+            input.copy(excludedAddresses = setOf(GoldenCustomerAssessment.TARGET)),
+        )) {
+            val failure = runCatching { app.createPrepared(invalid, now) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertNull(app.load(CaseId(input.caseId)))
+        }
+    }
+
+    @Test fun offlineOnlyPreparationDoesNotRequireAnActiveAddress() {
+        val now = Instant.now()
+        val input = GoldenCustomerAssessment.input(now, uniqueId("OFFLINE")).copy(
+            methods = setOf(EvidenceMethod.H3_OFFLINE_IMPORT),
+            scopeCidrs = emptySet(),
+        )
+        val prepared = application().createPrepared(input, now)
+        assertEquals(CaseState.AWAITING_AUTHORIZATION, prepared.state)
+        assertTrue(prepared.scope.allowedOperations.isEmpty())
+    }
+
+    @Test fun matchingScopeAndPolicyDoNotTransferApprovalBetweenCases() {
+        val app = application()
+        val now = Instant.now()
+        val first = app.createPrepared(GoldenCustomerAssessment.input(now, uniqueId("FIRST")), now)
+        val second = app.createPrepared(GoldenCustomerAssessment.input(now, uniqueId("SECOND")), now)
+        val proposal = app.proposeAuthorization(
+            first.id, true, true, now.minusSeconds(1), now.plusSeconds(3600),
+            "approval for first case only", now.plusMillis(10),
+        )
+        assertEquals(second.scopeHash, proposal.scopeHash)
+        assertEquals(second.dataPolicyHash, proposal.dataPolicyHash)
+        val failure = runCatching { app.authorize(second.id, proposal, now.plusMillis(20)) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(CaseState.AWAITING_AUTHORIZATION, app.load(second.id)?.state)
+        assertNull(app.load(second.id)?.authorization)
+    }
+
+    @Test fun staleScopeFingerprintCannotAuthorizeTheSameCase() {
         val app = application()
         val now = Instant.now()
         val original = app.createPrepared(GoldenCustomerAssessment.input(now, uniqueId("ORIGINAL")), now)
@@ -76,14 +121,10 @@ class ProfessionalCaseApplicationTest {
             artifactText = "authorization bound to original scope",
             at = now.plusMillis(10),
         )
-        val changedInput = GoldenCustomerAssessment.input(now, uniqueId("CHANGED")).copy(
-            scopeCidrs = setOf("10.0.2.3/32")
-        )
-        val changed = app.createPrepared(changedInput, now.plusSeconds(1))
-
-        val failure = runCatching { app.authorize(changed.id, stale, now.plusSeconds(2)) }.exceptionOrNull()
+        val outdated = stale.copy(scopeHash = Sha256.digest("previous scope"))
+        val failure = runCatching { app.authorize(original.id, outdated, now.plusSeconds(2)) }.exceptionOrNull()
         assertTrue(failure is IllegalArgumentException)
-        assertEquals(CaseState.AWAITING_AUTHORIZATION, app.load(changed.id)?.state)
+        assertEquals(CaseState.AWAITING_AUTHORIZATION, app.load(original.id)?.state)
     }
 
     @Test fun finalizedAndSupersededCasesStayClosedAfterEncryptedRestore() {
