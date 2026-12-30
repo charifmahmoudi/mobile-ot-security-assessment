@@ -2,7 +2,9 @@ package com.atlasot.scout
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.atlasot.domain.AssessmentCase
 import com.atlasot.domain.CaseId
+import com.atlasot.domain.CaseIntegrityException
 import com.atlasot.domain.CaseReviewDecision
 import com.atlasot.domain.CaseReviewOutcome
 import com.atlasot.domain.CaseState
@@ -124,15 +126,12 @@ class ProfessionalCaseApplicationTest {
         assertEquals(CaseState.FINALIZED, app.load(final.id)?.state)
 
         val supersession = final.supersedeWith(CaseId(uniqueId("SUCCESSOR")), participants.assessor, now.plusMillis(110))
-        repository.save(supersession.superseded, expectedVersion = final.version)
-        repository.saveNewCase(supersession.successor, participants)
+        repository.saveSupersession(supersession, final.version, participants)
         assertTrue(runCatching { app.startCollection(supersession.superseded.id, now.plusMillis(120)) }.isFailure)
         assertEquals(CaseState.SUPERSEDED, app.load(supersession.superseded.id)?.state)
     }
 
-    @Test fun applicationBoundaryCanDriveReviewFinalizationAndSuccessorPreparation() {
-        val app = application()
-        val now = Instant.now()
+    private fun finalizedCase(app: ProfessionalCaseApplication, now: Instant): AssessmentCase {
         val awaiting = app.createPrepared(GoldenCustomerAssessment.input(now, uniqueId("FLOW")), now)
         val proposal = app.proposeAuthorization(
             awaiting.id, true, true, now.minusSeconds(1), now.plusSeconds(3600),
@@ -145,13 +144,37 @@ class ProfessionalCaseApplicationTest {
         app.beginAssessment(awaiting.id, now.plusMillis(60))
         app.requestReview(awaiting.id, now.plusMillis(70))
         app.recordReview(awaiting.id, accepted = true, reason = "independent review accepted", at = now.plusMillis(80))
-        val finalized = app.finalizeCase(awaiting.id, now.plusMillis(90))
+        return app.finalizeCase(awaiting.id, now.plusMillis(90))
+    }
 
+    @Test fun successorCollisionLeavesOriginalFinalizedAfterReopen() {
+        val app = application()
+        val now = Instant.now()
+        val original = finalizedCase(app, now)
+        val occupied = app.createPrepared(
+            GoldenCustomerAssessment.input(now, "${original.caseNumber}-R2").copy(caseNumber = uniqueId("OTHER")),
+            now,
+        )
+
+        val failure = runCatching { app.createSuccessorRevision(original.id, now.plusMillis(100)) }.exceptionOrNull()
+        assertTrue(failure is CaseIntegrityException)
+        val reopened = application()
+        val restored = requireNotNull(reopened.load(original.id))
+        assertEquals(CaseState.FINALIZED, restored.state)
+        assertEquals(original.version, restored.version)
+        assertEquals(original.finalizedSnapshot?.id, restored.finalizedSnapshot?.id)
+        assertEquals(occupied.caseNumber, reopened.load(occupied.id)?.caseNumber)
+    }
+
+    @Test fun applicationBoundaryCanDriveReviewFinalizationAndSuccessorPreparation() {
+        val app = application()
+        val now = Instant.now()
+        val finalized = finalizedCase(app, now)
         assertEquals(CaseState.FINALIZED, finalized.state)
-        assertEquals(CaseState.FINALIZED, app.load(awaiting.id)?.state)
+        assertEquals(CaseState.FINALIZED, app.load(finalized.id)?.state)
 
-        val supersession = app.createSuccessorRevision(awaiting.id, now.plusMillis(100))
-        assertEquals(CaseState.SUPERSEDED, app.load(awaiting.id)?.state)
+        val supersession = app.createSuccessorRevision(finalized.id, now.plusMillis(100))
+        assertEquals(CaseState.SUPERSEDED, app.load(finalized.id)?.state)
         assertEquals(CaseState.DRAFT, supersession.successor.state)
         assertEquals(2, supersession.successor.revision)
 

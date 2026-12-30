@@ -17,6 +17,7 @@ import com.atlasot.domain.CaseRepository
 import com.atlasot.domain.CaseState
 import com.atlasot.domain.CaseSummary
 import com.atlasot.domain.CaseVersionConflictException
+import com.atlasot.domain.SupersessionResult
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.security.KeyStore
 import java.security.SecureRandom
@@ -78,46 +79,30 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
     }
 
     override fun save(case: AssessmentCase, expectedVersion: Long?) {
-        val payload = CaseCodec.encode(case)
-        val payloadHash = CaseCodec.payloadHash(payload)
+        writeTransaction { db -> save(db, case, expectedVersion) }
+    }
+
+    fun saveNewCase(case: AssessmentCase, participants: ProfessionalCaseParticipants) {
+        writeTransaction { db -> saveNewCase(db, case, participants) }
+    }
+
+    internal fun saveSupersession(
+        change: SupersessionResult,
+        expectedVersion: Long,
+        participants: ProfessionalCaseParticipants,
+    ) {
+        // A failed successor insert must leave the original finalized and retryable.
+        writeTransaction { db ->
+            save(db, change.superseded, expectedVersion)
+            saveNewCase(db, change.successor, participants)
+        }
+    }
+
+    private fun writeTransaction(block: (SQLiteDatabase) -> Unit) {
         withDatabase { db ->
             db.beginTransaction()
             try {
-                val actualVersion = currentVersion(db, case.id)
-                if (actualVersion != expectedVersion) {
-                    throw CaseVersionConflictException(case.id, expectedVersion, actualVersion)
-                }
-                if (expectedVersion != null && case.version <= expectedVersion) {
-                    throw IllegalArgumentException("updated professional case version must advance beyond the stored version")
-                }
-
-                if (expectedVersion == null) {
-                    try {
-                        db.execSQL(
-                            "INSERT INTO professional_cases " +
-                                "(id, case_number, revision, state, version, created_at, payload, payload_sha256) " +
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            arrayOf<Any>(
-                                case.id.value, case.caseNumber, case.revision, case.state.name, case.version,
-                                case.createdAt.toString(), payload, payloadHash,
-                            ),
-                        )
-                    } catch (error: SQLiteConstraintException) {
-                        throw CaseIntegrityException("professional case identity or revision already exists", error)
-                    }
-                } else {
-                    db.execSQL(
-                        "UPDATE professional_cases SET case_number = ?, revision = ?, state = ?, version = ?, " +
-                            "created_at = ?, payload = ?, payload_sha256 = ? WHERE id = ? AND version = ?",
-                        arrayOf<Any>(
-                            case.caseNumber, case.revision, case.state.name, case.version, case.createdAt.toString(),
-                            payload, payloadHash, case.id.value, expectedVersion,
-                        ),
-                    )
-                    if (changedRows(db) != 1L) {
-                        throw CaseVersionConflictException(case.id, expectedVersion, currentVersion(db, case.id))
-                    }
-                }
+                block(db)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -125,33 +110,56 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
         }
     }
 
-    fun saveNewCase(case: AssessmentCase, participants: ProfessionalCaseParticipants) {
+    private fun saveNewCase(db: SQLiteDatabase, case: AssessmentCase, participants: ProfessionalCaseParticipants) {
+        if (currentVersion(db, case.id) != null) {
+            throw CaseIntegrityException("professional case identity already exists")
+        }
+        insertCase(db, case)
+        saveParticipants(db, case.id, participants)
+    }
+
+    private fun save(db: SQLiteDatabase, case: AssessmentCase, expectedVersion: Long?) {
+        val actualVersion = currentVersion(db, case.id)
+        if (actualVersion != expectedVersion) {
+            throw CaseVersionConflictException(case.id, expectedVersion, actualVersion)
+        }
+        if (expectedVersion == null) {
+            insertCase(db, case)
+            return
+        }
+        require(case.version > expectedVersion) {
+            "updated professional case version must advance beyond the stored version"
+        }
         val payload = CaseCodec.encode(case)
         val payloadHash = CaseCodec.payloadHash(payload)
-        withDatabase { db ->
-            db.beginTransaction()
-            try {
-                if (currentVersion(db, case.id) != null) {
-                    throw CaseIntegrityException("professional case identity already exists")
-                }
-                try {
-                    db.execSQL(
-                        "INSERT INTO professional_cases " +
-                            "(id, case_number, revision, state, version, created_at, payload, payload_sha256) " +
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        arrayOf<Any>(
-                            case.id.value, case.caseNumber, case.revision, case.state.name, case.version,
-                            case.createdAt.toString(), payload, payloadHash,
-                        ),
-                    )
-                    saveParticipants(db, case.id, participants)
-                } catch (error: SQLiteConstraintException) {
-                    throw CaseIntegrityException("professional case identity or revision already exists", error)
-                }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
-            }
+        db.execSQL(
+            "UPDATE professional_cases SET case_number = ?, revision = ?, state = ?, version = ?, " +
+                "created_at = ?, payload = ?, payload_sha256 = ? WHERE id = ? AND version = ?",
+            arrayOf<Any>(
+                case.caseNumber, case.revision, case.state.name, case.version, case.createdAt.toString(),
+                payload, payloadHash, case.id.value, expectedVersion,
+            ),
+        )
+        if (changedRows(db) != 1L) {
+            throw CaseVersionConflictException(case.id, expectedVersion, currentVersion(db, case.id))
+        }
+    }
+
+    private fun insertCase(db: SQLiteDatabase, case: AssessmentCase) {
+        val payload = CaseCodec.encode(case)
+        val payloadHash = CaseCodec.payloadHash(payload)
+        try {
+            db.execSQL(
+                "INSERT INTO professional_cases " +
+                    "(id, case_number, revision, state, version, created_at, payload, payload_sha256) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(
+                    case.id.value, case.caseNumber, case.revision, case.state.name, case.version,
+                    case.createdAt.toString(), payload, payloadHash,
+                ),
+            )
+        } catch (error: SQLiteConstraintException) {
+            throw CaseIntegrityException("professional case identity or revision already exists", error)
         }
     }
 

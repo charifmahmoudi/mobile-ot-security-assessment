@@ -272,8 +272,7 @@ class ProfessionalCaseApplication(private val repository: SqlCipherCaseRepositor
         val caseIdBase = current.caseNumber.replace(Regex("-R\\d+$"), "")
         val nextCaseId = CaseId("$caseIdBase-R${current.revision + 1}")
         val supersession = current.supersedeWith(nextCaseId, participants.assessor, at)
-        repository.save(supersession.superseded, expectedVersion = current.version)
-        repository.saveNewCase(supersession.successor, participants)
+        repository.saveSupersession(supersession, current.version, participants)
         return Supersession(supersession.superseded, supersession.successor)
     }
 
