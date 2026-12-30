@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 
@@ -37,4 +38,28 @@ canonical = json.dumps(
 assert hashlib.sha256(canonical).hexdigest() == passive["sha256"]
 assert outcomes["reporting"]["ready"] is False
 assert len(outcomes["reporting"]["blockers"]) == case["expected_outcomes"]["report_blockers"]
-print("Golden Customer Assessment fixture verified")
+
+
+def review_rows(name):
+    path = FIXTURE / "reconciliation" / name
+    with path.open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source, strict=True))
+    assert rows and all(None not in row and None not in row.values() for row in rows), name
+    return rows
+
+
+expected = review_rows("expected.csv")
+observed = review_rows("observations.csv")
+review = review_rows("review.csv")
+assert len(expected) == len({row["id"] for row in expected}) == 18
+assert len(observed) == len({row["id"] for row in observed}) == 16
+for key, records in (("expected_id", expected), ("observation_id", observed)):
+    assert Counter(row[key] for row in review if row[key]) == Counter(row["id"] for row in records)
+assert Counter(row["proposed_status"] for row in review) == {
+    "CONFIRMED": 12, "PROBABLE": 2, "CONFLICT": 1, "NOT_OBSERVED": 2,
+    "EXCLUDED": 1, "UNEXPECTED": 1,
+}
+assert {r["id"] for r in expected if r["scope_status"] == "excluded"} == {
+    r["expected_id"] for r in review if r["proposed_status"] == "EXCLUDED"
+}
+print("Golden fixture verified: 18 expected records, 16 observations, 19 review rows")
