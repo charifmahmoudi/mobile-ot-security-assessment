@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "website/**"
   workflow_dispatch:
 
 permissions:
@@ -60,6 +63,7 @@ jobs:
             **/build/test-results/**/*.xml
 
   emulator:
+    needs: unit-lint-build
     name: Emulator API ${{ matrix.api-level }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -107,6 +111,7 @@ jobs:
             testdata/golden-customer-assessment/**
 
   active-testbed:
+    needs: unit-lint-build
     name: Active E2E • ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
