@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.Spinner
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.atlasot.domain.CaseId
 import com.atlasot.domain.CaseState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -143,8 +145,12 @@ class GoldenCasePilotE2ETest {
             }
             scenario.onActivity { activity ->
                 val text = screenText(activity)
-                assertTrue(text.contains("AWAITING AUTHORIZATION"))
-                assertTrue(text.contains("ATLAS-PILOT-001-R2"))
+                val title = activity.findViewById<TextView>(MainActivity.SCREEN_TITLE_ID)
+                assertEquals(GoldenCustomerAssessment.CASE_NUMBER, title.text.toString())
+                assertTrue("Expected revision 2: $text", text.lineSequence().any {
+                    it.equals("Professional case · revision 2", ignoreCase = true)
+                })
+                assertTrue("Expected fresh authorization: $text", text.contains("AWAITING AUTHORIZATION"))
             }
             scenario.onActivity { activity ->
                 activity.renderHome()
@@ -164,13 +170,23 @@ class GoldenCasePilotE2ETest {
                 activity.findViewById<View>(MainActivity.REPORT_BLOCKERS_ACTION_ID).performClick()
             }
             scenario.onActivity { activity ->
-                assertTrue(screenText(activity).contains("Asset inventory"))
+                val text = screenText(activity)
+                assertTrue("Expected asset inventory: $text", text.contains("Asset inventory", ignoreCase = true))
+                val filter = activity.findViewById<Spinner>(MainActivity.INVENTORY_FILTER_ID)
+                assertEquals("Needs review", filter.selectedItem)
             }
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val repository = SqlCipherCaseRepository(context)
-        assertEquals(CaseState.SUPERSEDED, repository.load(CaseId(GoldenCustomerAssessment.CASE_ID))?.state)
-        assertEquals(CaseState.AWAITING_AUTHORIZATION, repository.load(CaseId("${GoldenCustomerAssessment.CASE_NUMBER}-R2"))?.state)
+        val original = requireNotNull(repository.load(CaseId(GoldenCustomerAssessment.CASE_ID)))
+        val successor = requireNotNull(repository.load(CaseId("${GoldenCustomerAssessment.CASE_NUMBER}-R2")))
+        assertEquals(CaseState.SUPERSEDED, original.state)
+        assertEquals(1, original.revision)
+        assertEquals(CaseState.AWAITING_AUTHORIZATION, successor.state)
+        assertEquals(2, successor.revision)
+        assertEquals(original.caseNumber, successor.caseNumber)
+        assertEquals(requireNotNull(original.finalizedSnapshot).id, successor.supersedesSnapshotId)
+        assertNull(successor.authorization)
         repository.verifyIntegrity()
     }
 
