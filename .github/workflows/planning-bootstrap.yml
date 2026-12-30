@@ -2,35 +2,51 @@ name: Atlas planning bootstrap
 
 on:
   push:
+    branches: [main]
     paths:
       - 'tools/sync_github_planning.sh'
       - '.github/workflows/planning-bootstrap.yml'
+      - 'tools/validate_planning.py'
+      - 'tools/test_planning_sync.sh'
+  pull_request:
+    paths:
+      - 'tools/sync_github_planning.sh'
+      - '.github/workflows/planning-bootstrap.yml'
+      - 'tools/validate_planning.py'
+      - 'tools/test_planning_sync.sh'
   workflow_dispatch:
-  issues:
-    types: [opened, edited, labeled, milestoned, assigned, unassigned]
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: read
 
 jobs:
   planning:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Validate repository planning configuration
         run: python3 tools/validate_planning.py
+      - name: Test import without GitHub credentials
+        run: bash tools/test_planning_sync.sh
+
+  import:
+    needs: planning
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Create labels and adoption milestones
         env:
-          GH_TOKEN: ${{ secrets.ATLAS_GITHUB_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: bash tools/sync_github_planning.sh labels-milestones
-      - name: Create or locate Project
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+      - name: Import missing issues into Project 6
         env:
-          GH_TOKEN: ${{ secrets.ATLAS_PROJECTS_TOKEN || secrets.ATLAS_GITHUB_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.ATLAS_PROJECTS_TOKEN }}
         run: bash tools/sync_github_planning.sh project
-      - name: Validate issue readiness
-        env:
-          GH_TOKEN: ${{ secrets.ATLAS_GITHUB_TOKEN || github.token }}
-        run: bash tools/sync_github_planning.sh validate

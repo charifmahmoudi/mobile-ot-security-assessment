@@ -2,11 +2,15 @@ name: Documentation
 
 on:
   push:
+    branches: [main]
     paths:
       - "**/*.md"
       - "docs/**"
       - "schemas/**"
       - "tools/verify_documentation.py"
+      - "tools/validate_agent_issue.py"
+      - "tools/validate_pull_request.py"
+      - "tools/test_contract_validators.py"
       - ".github/workflows/documentation.yml"
   pull_request:
     paths:
@@ -14,6 +18,9 @@ on:
       - "docs/**"
       - "schemas/**"
       - "tools/verify_documentation.py"
+      - "tools/validate_agent_issue.py"
+      - "tools/validate_pull_request.py"
+      - "tools/test_contract_validators.py"
       - ".github/workflows/documentation.yml"
   workflow_dispatch:
 
@@ -27,6 +34,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Test issue and pull request templates
+        run: python3 -m unittest tools/test_contract_validators.py
       - name: Compile documentation verifier
         run: python3 -m py_compile tools/verify_documentation.py
       - name: Verify documentation

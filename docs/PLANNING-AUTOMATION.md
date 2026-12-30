@@ -10,15 +10,15 @@ Agents must not merge, close issues, claim customer or physical qualification, o
 
 ## Workflows
 
-`planning-bootstrap.yml` creates missing labels and adoption milestones and attempts to create the user-owned **Atlas Product Delivery** Project. Run it manually after configuring Project credentials.
+`planning-bootstrap.yml` tests the import on pull requests and main. Run **Atlas planning bootstrap** manually on `main` to initialize labels and adoption milestones and add missing open issues to the existing **Atlas Product Delivery** project (#6). It skips pull requests, never creates projects or views, and leaves statuses to the team and GitHub’s built-in project workflows. Repeating a run with no missing issues adds nothing.
 
 `agent-dispatch.yml` validates an issue contract when it changes. A pass means an issue is eligible for explicit agent assignment; it does not automatically authorize code changes.
 
-`repository-governance.yml` validates pull-request contract sections on PR open/edit/synchronize events. A pass means the PR body exposes the expected implementation contract and remaining human validation; it does not claim physical/customer qualification.
+`repository-governance.yml` validates pull-request contract sections on PR open, edit, reopen, synchronize and ready-for-review events using the base branch validator with read-only access. A pass means the PR body exposes the expected implementation contract and remaining human validation; it does not claim physical/customer qualification.
 
 ## Secrets and permissions
 
-Repository operations use `GITHUB_TOKEN` where possible. Project creation and mutation may require an `ATLAS_PROJECTS_TOKEN` with Project write access. Use a GitHub App or fine-grained token with the smallest required permissions. Never put customer evidence, credentials or sensitive packet data in issues or logs.
+Repository operations use `GITHUB_TOKEN` where possible. Manual project import requires an `ATLAS_PROJECTS_TOKEN` with Project write access. Use a GitHub App or fine-grained token with the smallest required permissions. Never put customer evidence, credentials or sensitive packet data in issues or logs.
 
 ## Labels and milestones
 
