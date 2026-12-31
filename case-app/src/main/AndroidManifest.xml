@@ -16,6 +16,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
+        <activity android:name=".InventoryActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

@@ -125,6 +125,12 @@ The initial active operation is the bounded Modbus basic device-identification r
 
 ## 8. Review the inventory
 
+In a collecting professional case with offline import authorized, select **Review expected inventory**. Choose a local UTF-8 CSV (up to 64 records, 32 columns and 256 KiB). Map an identifier or name and an explicit scope_status column (in_scope or excluded). Check the preview before saving. The declaration and mapping are fixed for this revision.
+
+Choose **one** comparison source: a supported offline capture or a sheet with unique id, source (PHYSICAL or PASSIVE_CAPTURE), identifying fields such as ip, mac, model and serial, and optionally observed_at (UTC ISO timestamp). Only attest physical rows you independently checked against nameplates. Review before ending collection: accepting observations advances to reconciliation. It does not accept inventory.
+
+Open a suggestion to compare source fields and rationale. Record a reason before deciding. A conflict remains visible. Not observed refers to this sample only. Return to the professional case to reopen the encrypted history. The sample-site workflow below is separate.
+
 ![Searchable and filterable asset inventory](screenshots/07-asset-inventory-api35.png)
 
 The inventory is a reviewed evidence model, not a scan-result list.

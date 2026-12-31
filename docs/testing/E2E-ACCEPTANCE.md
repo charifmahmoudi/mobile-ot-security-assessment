@@ -77,6 +77,10 @@ Depending on the workflow job, retained evidence includes:
 
 The executable source of truth for CI is [.github/workflows/android-ci.yml](../../.github/workflows/android-ci.yml) plus the referenced runner scripts.
 
+## Offline inventory evidence
+
+The pilot harness repeats with clean storage after retaining the original lifecycle screenshots. InventoryJourneyTest sends local content URIs through the document-result handler (not the system picker's UI). One case checks the pinned capture digest and the ban on passive self-confirmation. Another compares 18 declarations with 16 synthetic rows, checks the material conflict and probable-match explanation, and records a reasoned test decision. A host force-stop separates comparison from restore. Look under build/pilot-e2e for inventory phase transcripts, source digests and screenshots 15–17. Synthetic physical attestations exercise software only. The capture is **not** the source of the 12 corroborated fixture rows.
+
 ## What CI does not prove
 
 A green workflow does not by itself prove:

@@ -58,3 +58,25 @@ grep -q "OK (1 test)" "$evidence_dir/instrumentation-resume.txt"
 mkdir -p "$evidence_dir/screenshots"
 adb pull /sdcard/Pictures/AtlasOT/. "$evidence_dir/screenshots/"
 test -n "$(find "$evidence_dir/screenshots" -type f -name '1*-golden-case-*.png' -print -quit)"
+
+# Separate clean cases: preserve the lifecycle journey and prove review survives a real process stop.
+sha256sum testdata/golden-customer-assessment/reconciliation/*.csv testdata/research/modbus.pcap \
+  | tee "$evidence_dir/inventory-sources.sha256"
+for phase in capture compare restore; do
+  if [ "$phase" = restore ]; then
+    adb shell am force-stop com.atlasot.scout
+  else
+    adb shell pm clear com.atlasot.scout
+  fi
+  method=inventoryJourney
+  if [ "$phase" = capture ]; then method=offlineCaptureHasProvenanceAndCannotSelfConfirm; fi
+  adb shell am instrument -w -e inventoryPhase "$phase" \
+    -e class "com.atlasot.scout.InventoryJourneyTest#$method" \
+    com.atlasot.scout.test/androidx.test.runner.AndroidJUnitRunner \
+    | tee "$evidence_dir/inventory-$phase.txt"
+  grep -Eq '^OK \(1 test\)[[:space:]]*$' "$evidence_dir/inventory-$phase.txt"
+done
+adb pull /sdcard/Pictures/AtlasOT/. "$evidence_dir/screenshots/"
+for step in 15-inventory-summary 16-inventory-conflict 17-inventory-probable; do
+  test -n "$(find "$evidence_dir/screenshots" -type f -name "$step*.png" -print -quit)"
+done

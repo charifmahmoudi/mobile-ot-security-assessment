@@ -92,7 +92,7 @@ class GoldenCasePilotE2ETest {
         if (root is ViewGroup) for (index in 0 until root.childCount) addAll(descendants(root.getChildAt(index)))
     }
 
-    private fun capture(name: String) {
+    internal fun capture(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
         SystemClock.sleep(800)

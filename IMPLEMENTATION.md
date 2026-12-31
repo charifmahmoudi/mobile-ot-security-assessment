@@ -41,6 +41,10 @@ The authoritative topology and privilege model are in [System and deployment](do
 | Emergency stop | Network Broker closes active Modbus sockets; Capture Broker cancels its active capture worker | Code path + tests |
 | Analyst boundary | Imported/passive observations require explicit selection before they affect the working inventory | UI tests |
 
+### Offline inventory review (pilot)
+
+The professional case can retain one expected CSV and one comparison source, with explicit mapping, original CSV, hashes, derived observations, suggested claims and reasoned decisions in the encrypted case database. Writes are version-checked with the case audit chain. Offline captures retain the source hash and endpoint metadata, not packet bytes. This slice does not implement the full per-case artifact vault, packet-offset tracing, multi-source merge/split, or final customer export. The synthetic comparison and independent capture checks have different evidence bases.
+
 ## What CI proves
 
 The Android safety workflow exercises builds, architecture checks, JVM tests, lint, API 29/35 instrumentation, passive capture imports, the Capture Broker file-descriptor journey, active Modbus behavior against PyModbus/modbus-tk/Conpot, and the native receive-only capture gate. On both Android API levels, the pilot harness launches a deterministic OT endpoint, creates and authorizes the Golden Customer Assessment from cleared application data, force-stops the Case App, then verifies encrypted restoration before collection. Negative instrumentation covers missing approval, expired authority and stale scope binding. `core-domain` tests additionally exercise finalization/supersession and evidence-record invariants.

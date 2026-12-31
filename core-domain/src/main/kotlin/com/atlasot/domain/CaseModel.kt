@@ -237,6 +237,9 @@ enum class AuditEventType {
     CASE_SUPERSEDED,
     CASE_CANCELLED,
     CASE_EXPIRED,
+    BASELINE_IMPORTED,
+    OBSERVATIONS_IMPORTED,
+    RECONCILIATION_RECORDED,
 }
 
 data class AuditEvent(
@@ -492,6 +495,34 @@ class AssessmentCase internal constructor(
         requireState(CaseState.COLLECTING)
         require(reason.isNotBlank()) { "pause reason is required" }
         return withTransition(CaseState.PAUSED, actor, at, AuditEventType.COLLECTION_PAUSED, details = reason)
+    }
+
+    fun assertImportAllowed(at: Instant) {
+        requireState(CaseState.COLLECTING)
+        requireValidAuthorization(at)
+        require(EvidenceMethod.H3_OFFLINE_IMPORT in scope.evidenceMethods) { "Offline import is not authorized" }
+        require(dataPolicy.deleteAfter?.isAfter(at) != false) { "Case retention window has ended" }
+    }
+
+    fun recordInventoryEvent(actor: ActorRef, at: Instant, type: AuditEventType, payload: String): AssessmentCase {
+        requireRole(actor, ActorRole.ASSESSOR)
+        require(dataPolicy.deleteAfter?.isAfter(at) != false) { "Case retention window has ended" }
+        when (type) {
+            AuditEventType.BASELINE_IMPORTED, AuditEventType.OBSERVATIONS_IMPORTED -> {
+                assertImportAllowed(at)
+                require(auditTrail.events.none { it.type == type }) { "Already imported in this revision" }
+                if (type == AuditEventType.OBSERVATIONS_IMPORTED) {
+                    require(auditTrail.events.any { it.type == AuditEventType.BASELINE_IMPORTED })
+                }
+            }
+            AuditEventType.RECONCILIATION_RECORDED -> {
+                requireState(CaseState.RECONCILING)
+                require(auditTrail.events.any { it.type == AuditEventType.OBSERVATIONS_IMPORTED })
+            }
+            else -> error("Not an inventory event")
+        }
+        require(payload.isNotBlank())
+        return withTransition(state, actor, at, type, details = payload)
     }
 
     fun beginEvidenceReview(actor: ActorRef, at: Instant): AssessmentCase {
