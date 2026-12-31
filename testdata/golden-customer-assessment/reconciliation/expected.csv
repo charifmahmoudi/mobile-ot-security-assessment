@@ -1,0 +1,19 @@
+id,asset_tag,ip,mac,vendor,model,serial,scope_status
+PLC-01,Intake controller,10.0.2.2,02:00:00:00:00:02,North River,C100,,in_scope
+HMI-01,Operator console,10.0.2.3,02:00:00:00:00:03,North River,H200,,in_scope
+VFD-01,Intake drive,10.0.2.4,,North River,D10,DR01,in_scope
+ENG-01,Vendor workstation,10.0.2.15,,,,,excluded
+PMP-01,Raw water pump A,192.0.2.11,,North River,P40,PM101,in_scope
+PMP-02,Raw water pump B,192.0.2.12,,North River,P40,PM102,in_scope
+PMP-03,Wash pump,192.0.2.13,,North River,P40,PM103,in_scope
+VAL-01,Inlet valve,192.0.2.14,,North River,V11,VL101,in_scope
+VAL-02,Outlet valve,192.0.2.16,,North River,V11,VL102,in_scope
+FLW-01,Inlet meter,192.0.2.17,,North River,F21,FM101,in_scope
+FLW-02,Outlet meter,192.0.2.18,,North River,F21,FM102,in_scope
+LVL-01,Well level A,192.0.2.19,,North River,L30,LT101,in_scope
+LVL-02,Well level B,192.0.2.20,,North River,L30,LT102,in_scope
+PRS-01,Suction pressure,192.0.2.21,,North River,S10,PT101,in_scope
+PRS-02,Discharge pressure,192.0.2.22,,North River,S10,PT102,in_scope
+IO-01,Remote cabinet A,192.0.2.23,,North River,R8,RI101,in_scope
+IO-02,Remote cabinet B,192.0.2.24,,North River,R8,RI102,in_scope
+IO-03,Remote cabinet C,192.0.2.25,,North River,R8,RI103,in_scope

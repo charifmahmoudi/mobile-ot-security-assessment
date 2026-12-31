@@ -10,7 +10,10 @@ import com.atlasot.domain.AssessmentCase
 import com.atlasot.domain.ActorId
 import com.atlasot.domain.ActorRef
 import com.atlasot.domain.ActorRole
+import com.atlasot.domain.AuditEvent
+import com.atlasot.domain.AuditEventType
 import com.atlasot.domain.CaseCodec
+import com.atlasot.domain.Sha256
 import com.atlasot.domain.CaseId
 import com.atlasot.domain.CaseIntegrityException
 import com.atlasot.domain.CaseRepository
@@ -194,6 +197,49 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
         }
     }
 
+    /** Compare-and-swap the case checkpoint and its inventory event as one encrypted commit. */
+    internal fun appendInventory(current: AssessmentCase, next: AssessmentCase, payload: String) {
+        val event = next.auditTrail.events.last { it.type in INVENTORY_EVENTS }
+        require(next.id == current.id && event.sequence == current.version + 1)
+        require(event.previousHash == current.auditTrail.head && event.detailsHash == Sha256.digest(payload))
+        val checkpoint = CaseCodec.encode(next)
+        withDatabase { db ->
+            db.beginTransaction()
+            try {
+                db.execSQL(
+                    "UPDATE professional_cases SET state=?, version=?, payload=?, payload_sha256=? " +
+                        "WHERE id=? AND version=? AND payload_sha256=?",
+                    arrayOf<Any>(next.state.name, next.version, checkpoint, CaseCodec.payloadHash(checkpoint),
+                        current.id.value, current.version, CaseCodec.payloadHash(CaseCodec.encode(current))),
+                )
+                if (changedRows(db) != 1L) throw CaseVersionConflictException(
+                    current.id, current.version, currentVersion(db, current.id)
+                )
+                db.execSQL("INSERT INTO inventory_events(case_id, sequence, payload) VALUES (?, ?, ?)",
+                    arrayOf<Any>(current.id.value, event.sequence, payload))
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+    }
+
+    internal fun inventoryEvents(case: AssessmentCase): List<Pair<AuditEvent, String>> = withDatabase { db ->
+        val events = case.auditTrail.events.filter { it.type in INVENTORY_EVENTS }
+        db.rawQuery("SELECT sequence, payload FROM inventory_events WHERE case_id=? ORDER BY sequence",
+            arrayOf(case.id.value)).use { cursor ->
+            if (cursor.count != events.size) throw CaseIntegrityException("Inventory history does not match case")
+            events.map { event ->
+                check(cursor.moveToNext())
+                val payload = cursor.getString(1)
+                if (cursor.getLong(0) != event.sequence || Sha256.digest(payload) != event.detailsHash) {
+                    throw CaseIntegrityException("Inventory event failed verification")
+                }
+                event to payload
+            }
+        }
+    }
+
     /** Performs SQLCipher page-HMAC verification plus SQLite logical integrity verification. */
     fun verifyIntegrity() {
         withDatabase { db ->
@@ -267,16 +313,18 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
                     )
                     db.execSQL("CREATE INDEX idx_professional_cases_state ON professional_cases(state)")
                     createParticipantsTable(db)
+                    createInventoryTable(db)
                     db.version = SCHEMA_VERSION
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
                 }
             }
-            1 -> {
+            1, 2 -> {
                 db.beginTransaction()
                 try {
-                    createParticipantsTable(db)
+                    if (version == 1) createParticipantsTable(db)
+                    createInventoryTable(db)
                     db.version = SCHEMA_VERSION
                     db.setTransactionSuccessful()
                 } finally {
@@ -286,6 +334,12 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
             SCHEMA_VERSION -> Unit
             else -> throw CaseIntegrityException("unsupported professional case database schema $version")
         }
+    }
+
+    private fun createInventoryTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE inventory_events (" +
+            "case_id TEXT NOT NULL REFERENCES professional_cases(id) ON DELETE CASCADE, " +
+            "sequence INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(case_id, sequence))")
     }
 
     private fun createParticipantsTable(db: SQLiteDatabase) {
@@ -301,7 +355,9 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
 
     companion object {
         const val DATABASE_NAME = "atlas-professional-v1.db"
-        private const val SCHEMA_VERSION = 2
+        private const val SCHEMA_VERSION = 3
+        private val INVENTORY_EVENTS = setOf(AuditEventType.BASELINE_IMPORTED, AuditEventType.OBSERVATIONS_IMPORTED,
+            AuditEventType.RECONCILIATION_RECORDED)
     }
 }
 

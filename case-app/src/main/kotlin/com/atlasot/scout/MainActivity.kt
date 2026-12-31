@@ -276,6 +276,14 @@ class MainActivity : Activity() {
         content.addView(keyValue("Active scope", professionalCase.scope.cidrs.joinToString(transform = ::cidrToText)))
         content.addView(keyValue("Excluded", professionalCase.scope.excludedAddresses.joinToString { addressToText(it) }))
         content.addView(keyValue("Methods", professionalCase.scope.evidenceMethods.sortedBy { it.name }.joinToString { it.name }))
+        if ((professionalCase.state == CaseState.COLLECTING &&
+                EvidenceMethod.H3_OFFLINE_IMPORT in professionalCase.scope.evidenceMethods) ||
+            professionalCase.auditTrail.events.any { it.type == AuditEventType.BASELINE_IMPORTED }) {
+            content.addView(button("Review expected inventory", INVENTORY_ID) {
+                startActivityForResult(Intent(this, InventoryActivity::class.java)
+                    .putExtra("case", caseId.value), INVENTORY_REQUEST)
+            })
+        }
         content.addView(keyValue("Stop conditions", professionalCase.stopConditions.sortedBy { it.name }.joinToString { it.name }))
         content.addView(keyValue("Data policy", professionalCase.dataPolicy.classification))
         content.addView(keyValue("Raw export", if (professionalCase.dataPolicy.includeRawCapturesInExport) "Permitted" else "Not permitted"))
@@ -643,6 +651,9 @@ class MainActivity : Activity() {
     @Deprecated("Retained for API 29")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == INVENTORY_REQUEST) {
+            data?.getStringExtra("case")?.let { renderProfessionalCase(CaseId(it)) } ?: renderSiteSelection()
+        }
         if (requestCode == OPEN_CAPTURE && resultCode == RESULT_OK) data?.data?.let(::importCaptureUri)
     }
 
@@ -1169,6 +1180,8 @@ class MainActivity : Activity() {
         }
     }
     companion object {
+        const val INVENTORY_ID = 0x41545001
+        private const val INVENTORY_REQUEST = 4071
         const val STATUS_VIEW_ID = 0x41544C41
         const val SCREEN_TITLE_ID = 0x41544C42
         const val PRIMARY_ACTION_ID = 0x41544C43

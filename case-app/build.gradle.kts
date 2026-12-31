@@ -18,6 +18,7 @@ android {
 
     buildFeatures { aidl = true }
     sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata/research"))
+    sourceSets["androidTest"].assets.srcDir(rootProject.file("testdata/golden-customer-assessment/reconciliation"))
 
     buildTypes {
         release {

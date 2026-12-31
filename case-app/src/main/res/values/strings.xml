@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inventory_physical_attestation">I checked every PHYSICAL row against independent nameplate evidence for this case.</string>
+</resources>

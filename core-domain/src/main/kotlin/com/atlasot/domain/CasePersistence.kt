@@ -179,10 +179,12 @@ object CaseCodec {
         CaseState.PREPARED -> type == AuditEventType.CASE_PREPARED
         CaseState.AWAITING_AUTHORIZATION -> type == AuditEventType.AUTHORIZATION_REQUESTED
         CaseState.AUTHORIZED -> type == AuditEventType.AUTHORIZATION_APPROVED
-        CaseState.COLLECTING -> type == AuditEventType.COLLECTION_STARTED
+        CaseState.COLLECTING -> type == AuditEventType.COLLECTION_STARTED ||
+            type == AuditEventType.BASELINE_IMPORTED || type == AuditEventType.OBSERVATIONS_IMPORTED
         CaseState.PAUSED -> type == AuditEventType.COLLECTION_PAUSED
         CaseState.EVIDENCE_REVIEW -> type == AuditEventType.EVIDENCE_REVIEW_STARTED
-        CaseState.RECONCILING -> type == AuditEventType.RECONCILIATION_STARTED
+        CaseState.RECONCILING -> type == AuditEventType.RECONCILIATION_STARTED ||
+            type == AuditEventType.RECONCILIATION_RECORDED
         CaseState.ASSESSING -> type == AuditEventType.ASSESSMENT_STARTED || type == AuditEventType.REVIEW_RETURNED
         CaseState.REVIEW_PENDING -> type == AuditEventType.REVIEW_REQUESTED
         CaseState.READY_TO_FINALIZE -> type == AuditEventType.REVIEW_ACCEPTED
