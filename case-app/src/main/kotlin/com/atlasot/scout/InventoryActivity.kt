@@ -6,7 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
+import android.text.InputType
 import android.widget.*
 import com.atlasot.domain.*
 import java.time.Instant
@@ -163,7 +163,7 @@ class InventoryActivity : Activity() {
         page("Review source rows", ::summary)
         label("Source ${csv.hash.value.take(12)} · ${csv.rows.size} rows. A label alone cannot establish physical identity.")
         val attested = CheckBox(this).apply {
-            text = "I checked every PHYSICAL row against independent nameplate evidence for this case."
+            setText(R.string.inventory_physical_attestation)
             setTextColor(Color.rgb(26, 48, 74))
             panel.addView(this)
         }
@@ -270,6 +270,8 @@ class InventoryActivity : Activity() {
         if (review.case.state == CaseState.RECONCILING && ReviewAction.allowed(row).isNotEmpty()) {
             val reason = EditText(this).apply {
                 hint = "Why did you make this decision?"
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                    InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 isSaveEnabled = false
                 panel.addView(this)
             }

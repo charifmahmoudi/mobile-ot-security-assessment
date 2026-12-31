@@ -133,6 +133,30 @@ class InventoryJourneyTest {
         repository.verifyIntegrity()
     }
 
+    @Test fun staleOrUnauthorizedImportCannotChangeTheCase() {
+        val app = ProfessionalCaseApplication(repository)
+        val at = Instant.now().minusSeconds(15)
+        val input = GoldenCustomerAssessment.input(at, "IMPORT-${java.util.UUID.randomUUID()}")
+        val awaiting = app.createPrepared(input, at)
+        val csv = InventoryCsv.read("id,scope\nA,in_scope".byteInputStream())
+        fun save(case: AssessmentCase) = store.baseline(case, csv, csv.suggestedMapping())
+        assertTrue(runCatching { save(awaiting) }.isFailure)
+        assertTrue(store.load(awaiting.id).expected.isEmpty())
+
+        val proposal = app.proposeAuthorization(awaiting.id, true, true, at, at.plusSeconds(3600),
+            "test authority", at.plusSeconds(1))
+        app.authorize(awaiting.id, proposal, at.plusSeconds(2))
+        val collecting = app.startCollection(awaiting.id, at.plusSeconds(3))
+        assertTrue(runCatching { collecting.assertImportAllowed(at.plusSeconds(3600)) }.isFailure)
+        save(collecting)
+        val baseline = store.load(awaiting.id)
+        assertTrue(runCatching { save(collecting) }.exceptionOrNull() is CaseVersionConflictException)
+        assertTrue(runCatching { save(baseline.case) }.isFailure)
+        val reopened = store.load(awaiting.id)
+        assertEquals(baseline.case.auditTrail.head, reopened.case.auditTrail.head)
+        assertEquals("A", reopened.expected.single().id.value)
+    }
+
     @Test fun offlineCaptureHasProvenanceAndCannotSelfConfirm() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("inventoryPhase") == "capture")
         prepare()

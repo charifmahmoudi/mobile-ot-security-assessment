@@ -62,11 +62,16 @@ recorder_pid="$(adb shell "screenrecord --size 720x1600 --bit-rate 4000000 --tim
 test -n "$recorder_pid"
 sleep 2
 
-test_status=0
 adb shell am instrument -w \
   -e recordLiveDemo true \
   -e class com.atlasot.scout.LiveDemoCaptureTest \
-  com.atlasot.scout.test/androidx.test.runner.AndroidJUnitRunner || test_status=$?
+  com.atlasot.scout.test/androidx.test.runner.AndroidJUnitRunner \
+  | tee "$work_dir/instrumentation.txt"
+# adb may return zero even when the Android runner reports a failed test.
+grep -Eq '^OK \(1 test\)[[:space:]]*$' "$work_dir/instrumentation.txt" || {
+  echo "Demo instrumentation did not pass; see the Android test output above." >&2
+  exit 1
+}
 
 adb shell kill -2 "$recorder_pid" 2>/dev/null || true
 for _ in $(seq 1 30); do
@@ -84,11 +89,13 @@ test -s "$raw_video"
 # Produce a deliberately conservative playback profile for PowerPoint, common
 # browsers and standard desktop players: H.264 constrained-baseline, constant
 # 30 fps, yuv420p, AAC-LC and the MP4 moov atom at the front of the file.
+# Screenrecord may emit no frames during a static screen. Align the first
+# retained frame to the silent audio track rather than preserving that gap.
 ffmpeg -hide_banner -loglevel error -y \
   -ss 11.5 -i "$raw_video" \
   -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=48000 \
   -map 0:v:0 -map 1:a:0 \
-  -vf "fps=30,format=yuv420p" \
+  -vf "setpts=PTS-STARTPTS,fps=30,format=yuv420p" \
   -c:v libx264 -profile:v baseline -level:v 4.0 -preset medium -crf 22 -tag:v avc1 \
   -c:a aac -profile:a aac_low -b:a 96k \
   -shortest -movflags +faststart \
@@ -124,5 +131,3 @@ ffprobe -v error \
   -show_entries format=duration,size,start_time:stream=index,codec_name,profile,codec_type,pix_fmt,width,height,avg_frame_rate \
   -of default=noprint_wrappers=1 "$final_video" \
   | tee "$work_dir/video-metadata.txt"
-
-exit "$test_status"

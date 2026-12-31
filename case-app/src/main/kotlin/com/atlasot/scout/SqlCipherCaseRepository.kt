@@ -197,7 +197,6 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
         }
     }
 
-    /** Performs SQLCipher page-HMAC verification plus SQLite logical integrity verification. */
     /** Compare-and-swap the case checkpoint and its inventory event as one encrypted commit. */
     internal fun appendInventory(current: AssessmentCase, next: AssessmentCase, payload: String) {
         val event = next.auditTrail.events.last { it.type in INVENTORY_EVENTS }
@@ -241,6 +240,7 @@ class SqlCipherCaseRepository(context: Context) : CaseRepository {
         }
     }
 
+    /** Performs SQLCipher page-HMAC verification plus SQLite logical integrity verification. */
     fun verifyIntegrity() {
         withDatabase { db ->
             val cipherErrors = db.rawQuery("PRAGMA cipher_integrity_check", null).use { cursor ->
